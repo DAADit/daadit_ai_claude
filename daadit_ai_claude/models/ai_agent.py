@@ -75,7 +75,7 @@ class AIAgent(models.Model):
     # Per-agent Claude overrides                                         #
     # ------------------------------------------------------------------ #
     daadit_claude_temperature_active = fields.Boolean(
-        string="Apply temperature override",
+        string="Apply Claude temperature override",
         default=False,
         help=(
             "When unticked, the agent's response_style controls the "
@@ -90,7 +90,7 @@ class AIAgent(models.Model):
         default=0.0,
         help=(
             "Override the temperature sent to Anthropic for THIS agent. "
-            "Effective only when 'Apply temperature override' is ticked. "
+            "Effective only when 'Apply Claude temperature override' is ticked. "
             "Range 0.0 – 1.0."
         ),
     )
@@ -702,6 +702,61 @@ class AIAgent(models.Model):
             return super()._embedding_model_for_provider(*args, **kwargs)
         except AttributeError:
             raise
+
+    # ------------------------------------------------------------------ #
+    # Direct response intercept (WhatsApp, livechat, server actions)     #
+    # ------------------------------------------------------------------ #
+    def get_direct_response(self, *args, **kwargs):
+        """Ensure Claude LLMApiService patches and agent context are active
+        on direct calls (e.g. WhatsApp / server actions / cron workers) so
+        stock Odoo's ``_get_api_token`` never raises RedirectWarning for
+        ``provider='anthropic'``.
+        """
+        if not self or len(self) != 1 or not is_claude_model(self.llm_model):
+            return super().get_direct_response(*args, **kwargs)
+
+        try:
+            llm_api_patch.patch_llm_api_service()
+        except Exception:  # noqa: BLE001
+            _logger.exception(
+                "daadit_ai_claude: just-in-time LLMApiService patch failed in "
+                "get_direct_response"
+            )
+
+        prev_agent = getattr(tool_dispatch.current_agent, "record", None)
+        tool_dispatch.current_agent.record = self
+        try:
+            return super().get_direct_response(*args, **kwargs)
+        except Exception as exc:
+            if exc.__class__.__name__ != "RedirectWarning":
+                raise
+            _logger.warning(
+                "daadit_ai_claude: caught stock RedirectWarning in "
+                "get_direct_response for agent '%s' (%s); falling back to "
+                "ClaudeClient.from_env",
+                self.name, self.llm_model,
+            )
+            from ..services.claude_client import ClaudeClient
+            prompt = kwargs.get("prompt")
+            if prompt is None and args:
+                prompt = args[0]
+            context_msg = kwargs.get("context_message") or ""
+            user_content = str(prompt or "")
+            if context_msg:
+                user_content = (
+                    f"{context_msg}\n\n{user_content}"
+                    if user_content else str(context_msg)
+                )
+            client = ClaudeClient.from_env(self.env)
+            resp = client.create_message(
+                self.llm_model,
+                [{"role": "user", "content": user_content}],
+                system=self.system_prompt or None,
+                max_tokens=self.daadit_claude_max_tokens or 4096,
+            )
+            return [ClaudeClient.extract_text(resp)]
+        finally:
+            tool_dispatch.current_agent.record = prev_agent
 
     # ------------------------------------------------------------------ #
     # Test button intercept                                              #
