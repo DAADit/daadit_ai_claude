@@ -93,6 +93,7 @@ def patch_llm_api_service() -> bool:
     original_init = LLMApiService.__init__
     original_request_llm = getattr(LLMApiService, "request_llm", None)
     original_get_embedding = getattr(LLMApiService, "get_embedding", None)
+    original_get_api_token = getattr(LLMApiService, "_get_api_token", None)
 
     # If another provider module has already wrapped __init__, we
     # compose patches so they coexist — we short-circuit on our own
@@ -103,9 +104,19 @@ def patch_llm_api_service() -> bool:
         if provider in ("anthropic", "claude"):
             api_self.env = env
             api_self.provider = "anthropic"
+            api_self.api_key = ClaudeClient.resolve_api_key(env) if env is not None else ""
             return None
         return original_init(api_self, env=env, provider=provider,
                              *args, **kwargs)
+
+    def _patched_get_api_token(api_self, *args, **kwargs):
+        if getattr(api_self, "provider", None) in ("anthropic", "claude"):
+            token = ClaudeClient.resolve_api_key(getattr(api_self, "env", None))
+            if token:
+                return token
+        if original_get_api_token is None:
+            return getattr(api_self, "api_key", "") or ""
+        return original_get_api_token(api_self, *args, **kwargs)
 
     def _patched_request_llm(api_self, *args, **kwargs):
         if getattr(api_self, "provider", None) not in ("anthropic", "claude"):
@@ -163,10 +174,13 @@ def patch_llm_api_service() -> bool:
         LLMApiService.request_llm = _patched_request_llm
     if original_get_embedding is not None:
         LLMApiService.get_embedding = _patched_get_embedding
+    if original_get_api_token is not None:
+        LLMApiService._get_api_token = _patched_get_api_token
     LLMApiService._daadit_claude_patched = True
     LLMApiService._daadit_claude_original_init = original_init
     LLMApiService._daadit_claude_original_request_llm = original_request_llm
     LLMApiService._daadit_claude_original_get_embedding = original_get_embedding
+    LLMApiService._daadit_claude_original_get_api_token = original_get_api_token
 
     _PATCHED = True
     _logger.info(

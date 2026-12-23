@@ -170,11 +170,30 @@ class ClaudeClient:
 
     # --- factory ---------------------------------------------------------
 
+    @staticmethod
+    def resolve_api_key(env) -> str:
+        """Return the Anthropic API key from ``daadit_ai_claude.claude_key``
+        (when enabled) or fall back to stock's ``ai.anthropic_key``."""
+        if env is None:
+            return ""
+        ICP = env["ir.config_parameter"].sudo()
+        enabled = ICP.get_param("daadit_ai_claude.claude_key_enabled") in (
+            "True",
+            "1",
+            True,
+        )
+        if enabled:
+            key = (ICP.get_param("daadit_ai_claude.claude_key", default="") or "").strip()
+            if key:
+                return key
+        return (ICP.get_param("ai.anthropic_key", default="") or "").strip()
+
     @classmethod
     def from_env(cls, env) -> "ClaudeClient":
         """Build a client from ``ir.config_parameter`` values."""
         ICP = env["ir.config_parameter"].sudo()
-        if ICP.get_param("daadit_ai_claude.claude_key_enabled") not in (
+        api_key = cls.resolve_api_key(env)
+        if not api_key and ICP.get_param("daadit_ai_claude.claude_key_enabled") not in (
             "True",
             "1",
             True,
@@ -184,7 +203,7 @@ class ClaudeClient:
                 "Anthropic account' in General Settings → AI."
             ))
         return cls(
-            api_key=ICP.get_param("daadit_ai_claude.claude_key", default=""),
+            api_key=api_key,
             base_url=ICP.get_param(
                 "daadit_ai_claude.claude_base_url",
                 default="https://api.anthropic.com/v1",

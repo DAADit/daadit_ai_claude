@@ -704,6 +704,61 @@ class AIAgent(models.Model):
             raise
 
     # ------------------------------------------------------------------ #
+    # Direct response intercept (WhatsApp, livechat, server actions)     #
+    # ------------------------------------------------------------------ #
+    def get_direct_response(self, *args, **kwargs):
+        """Ensure Claude LLMApiService patches and agent context are active
+        on direct calls (e.g. WhatsApp / server actions / cron workers) so
+        stock Odoo's ``_get_api_token`` never raises RedirectWarning for
+        ``provider='anthropic'``.
+        """
+        if not self or len(self) != 1 or not is_claude_model(self.llm_model):
+            return super().get_direct_response(*args, **kwargs)
+
+        try:
+            llm_api_patch.patch_llm_api_service()
+        except Exception:  # noqa: BLE001
+            _logger.exception(
+                "daadit_ai_claude: just-in-time LLMApiService patch failed in "
+                "get_direct_response"
+            )
+
+        prev_agent = getattr(tool_dispatch.current_agent, "record", None)
+        tool_dispatch.current_agent.record = self
+        try:
+            return super().get_direct_response(*args, **kwargs)
+        except Exception as exc:
+            if exc.__class__.__name__ != "RedirectWarning":
+                raise
+            _logger.warning(
+                "daadit_ai_claude: caught stock RedirectWarning in "
+                "get_direct_response for agent '%s' (%s); falling back to "
+                "ClaudeClient.from_env",
+                self.name, self.llm_model,
+            )
+            from ..services.claude_client import ClaudeClient
+            prompt = kwargs.get("prompt")
+            if prompt is None and args:
+                prompt = args[0]
+            context_msg = kwargs.get("context_message") or ""
+            user_content = str(prompt or "")
+            if context_msg:
+                user_content = (
+                    f"{context_msg}\n\n{user_content}"
+                    if user_content else str(context_msg)
+                )
+            client = ClaudeClient.from_env(self.env)
+            resp = client.create_message(
+                self.llm_model,
+                [{"role": "user", "content": user_content}],
+                system=self.system_prompt or None,
+                max_tokens=self.daadit_claude_max_tokens or 4096,
+            )
+            return [ClaudeClient.extract_text(resp)]
+        finally:
+            tool_dispatch.current_agent.record = prev_agent
+
+    # ------------------------------------------------------------------ #
     # Test button intercept                                              #
     # ------------------------------------------------------------------ #
     def open_agent_chat(self, *args, **kwargs):
