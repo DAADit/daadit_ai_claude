@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Represents the existing main key. The secret stays in the
+             existing parameters and is never copied into this record. -->
+        <record id="claude_main_key" model="daadit.ai.claude.key">
+            <field name="name">Hoofdsleutel</field>
+            <field name="is_main" eval="True"/>
+            <field name="sequence">10</field>
+            <field name="owner_id" eval="False"/>
+        </record>
+    </data>
+</odoo>

@@ -31,6 +31,8 @@ import requests
 from odoo.exceptions import UserError
 from odoo.tools.translate import _
 
+from . import key_fallback
+
 _logger = logging.getLogger(__name__)
 
 
@@ -164,6 +166,7 @@ class ClaudeClient:
         except (TypeError, ValueError):
             timeout = 60
         self.api_key = api_key
+        self._env = env
         self.base_url = normalised
         self.timeout = timeout
         self.anthropic_version = anthropic_version or DEFAULT_ANTHROPIC_VERSION
@@ -221,6 +224,19 @@ class ClaudeClient:
 
     # --- internal HTTP helper -------------------------------------------
 
+    def _send(self, send):
+        env = getattr(self, "_env", None)
+        if env is None:
+            return send(self.api_key)
+        resp, secrets = key_fallback.request(env, self.api_key, send)
+        self._key_secrets = secrets
+        return resp
+
+    def _redact(self, text):
+        secrets = list(getattr(self, "_key_secrets", []) or [])
+        secrets.append(self.api_key)
+        return key_fallback.redact(text, secrets)
+
     def _post(self, path: str, payload: dict) -> dict:
         url = f"{self.base_url}{path}"
         headers = {
@@ -229,15 +245,24 @@ class ClaudeClient:
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        try:
-            resp = requests.post(
+        data = json.dumps(payload)
+
+        def send(key):
+            request_headers = dict(headers)
+            request_headers["x-api-key"] = key
+            return requests.post(
                 url,
-                headers=headers,
-                data=json.dumps(payload),
+                headers=request_headers,
+                data=data,
                 timeout=self.timeout,
             )
+
+        try:
+            resp = self._send(send)
         except requests.RequestException as exc:
-            raise RuntimeError(f"Anthropic request failed: {exc}") from exc
+            raise RuntimeError(
+                f"Anthropic request failed: {self._redact(str(exc))}"
+            ) from exc
 
         if 400 <= resp.status_code < 500:
             try:
@@ -251,6 +276,7 @@ class ClaudeClient:
                 or _stringify_error(err.get("detail"))
                 or resp.text[:500]
             )
+            detail = self._redact(detail)
 
             _logger.warning(
                 "Anthropic API %d on %s | model=%s msgs=%d tools=%d | "
@@ -268,7 +294,8 @@ class ClaudeClient:
             ))
         if resp.status_code >= 500:
             raise RuntimeError(
-                f"Anthropic API server error {resp.status_code}: {resp.text[:200]}"
+                f"Anthropic API server error {resp.status_code}: "
+                f"{self._redact(resp.text)[:200]}"
             )
 
         return resp.json()
@@ -282,15 +309,23 @@ class ClaudeClient:
             "anthropic-version": self.anthropic_version,
             "Accept": "application/json",
         }
-        try:
-            resp = requests.get(
+
+        def send(key):
+            request_headers = dict(headers)
+            request_headers["x-api-key"] = key
+            return requests.get(
                 url,
-                headers=headers,
+                headers=request_headers,
                 params=dict(params or {}),
                 timeout=self.timeout,
             )
+
+        try:
+            resp = self._send(send)
         except requests.RequestException as exc:
-            raise RuntimeError(f"Anthropic request failed: {exc}") from exc
+            raise RuntimeError(
+                f"Anthropic request failed: {self._redact(str(exc))}"
+            ) from exc
 
         if 400 <= resp.status_code < 500:
             try:
@@ -302,6 +337,7 @@ class ClaudeClient:
                 or _stringify_error(err.get("message"))
                 or resp.text[:500]
             )
+            detail = self._redact(detail)
             raise UserError(_(
                 "Anthropic API rejected the request (HTTP %(status)s): "
                 "%(detail)s",
@@ -311,7 +347,7 @@ class ClaudeClient:
         if resp.status_code >= 500:
             raise RuntimeError(
                 f"Anthropic API server error {resp.status_code}: "
-                f"{resp.text[:200]}"
+                f"{self._redact(resp.text)[:200]}"
             )
         return resp.json()
 

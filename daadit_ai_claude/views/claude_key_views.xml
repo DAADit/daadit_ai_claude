@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_claude_fallback_key_list" model="ir.ui.view">
+        <field name="name">daadit.ai.claude.key.list</field>
+        <field name="model">daadit.ai.claude.key</field>
+        <field name="arch" type="xml">
+            <list string="Claude-sleutels" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="is_main" column_invisible="1"/>
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="api_key"
+                       string="Reserve-sleutel Anthropic"
+                       password="True" groups="base.group_system"
+                       readonly="is_main"/>
+                <field name="active" widget="boolean_toggle"/>
+                <field name="last_used"/>
+                <field name="last_error"/>
+                <field name="last_error_at"/>
+                <field name="cooldown_until"/>
+                <button name="action_reset_cooldown" type="object"
+                        string="Opnieuw proberen" icon="fa-refresh"
+                        invisible="not cooldown_until"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_claude_fallback_key_form" model="ir.ui.view">
+        <field name="name">daadit.ai.claude.key.form</field>
+        <field name="model">daadit.ai.claude.key</field>
+        <field name="arch" type="xml">
+            <form string="Claude-sleutel">
+                <header>
+                    <button name="action_reset_cooldown" type="object"
+                            string="Opnieuw proberen" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" role="alert" invisible="not is_main">
+                        Dit is de bestaande hoofdsleutel. Wijzig de sleutel zelf
+                        in Algemene instellingen → AI.
+                    </div>
+                    <group>
+                        <field name="is_main" invisible="1"/>
+                        <field name="name"/>
+                        <field name="owner_id" required="not is_main"/>
+                        <field name="sequence"/>
+                        <field name="active"/>
+                        <field name="api_key"
+                               password="True" groups="base.group_system"
+                               invisible="is_main" required="not is_main"
+                               placeholder="sk-ant-..."/>
+                        <field name="last_used"/>
+                        <field name="last_error"/>
+                        <field name="last_error_at"/>
+                        <field name="cooldown_until"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_claude_fallback_key_search" model="ir.ui.view">
+        <field name="name">daadit.ai.claude.key.search</field>
+        <field name="model">daadit.ai.claude.key</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="owner_id"/>
+                <filter name="inactive" string="Gearchiveerd"
+                        domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_claude_fallback_key" model="ir.actions.act_window">
+        <field name="name">Claude-sleutels</field>
+        <field name="res_model">daadit.ai.claude.key</field>
+        <field name="view_mode">list,form</field>
+        <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+
+    <menuitem id="menu_claude_fallback_key"
+              name="Claude-sleutels"
+              parent="base.menu_administration"
+              action="action_claude_fallback_key"
+              groups="base.group_system"
+              sequence="200"/>
+
+    <menuitem id="menu_ai_claude_fallback_key"
+              name="Claude-sleutels"
+              parent="ai_app.ai_config_menu"
+              action="action_claude_fallback_key"
+              groups="base.group_system"
+              sequence="90"/>
+</odoo>

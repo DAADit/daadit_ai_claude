@@ -78,6 +78,29 @@ class ResConfigSettings(models.TransientModel):
         ),
     )
 
+    def action_daadit_claude_fallback_keys(self):
+        self.env["daadit.ai.claude.key"].check_access("read")
+        action = self.env["ir.actions.actions"]._for_xml_id(
+            "daadit_ai_claude.action_claude_fallback_key")
+        action["target"] = "current"
+        return action
+
+    def set_values(self):
+        from ..services.claude_client import ClaudeClient
+        before = ClaudeClient.resolve_api_key(self.env)
+        result = super().set_values()
+        after = ClaudeClient.resolve_api_key(self.env)
+        if before != after:
+            main = self.env["daadit.ai.claude.key"].sudo().with_context(
+                active_test=False).search([("is_main", "=", True)], limit=1)
+            if main and main.cooldown_until:
+                main.write({
+                    "cooldown_until": False,
+                    "last_error": False,
+                    "last_error_at": False,
+                })
+        return result
+
     # ------------------------------------------------------------------
     # Validation
     # ------------------------------------------------------------------
