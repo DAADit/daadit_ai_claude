@@ -55,6 +55,25 @@
                         </div>
                     </div>
                 </setting>
+                <setting id="claude_fallback_keys"
+                         string="Reserve-sleutel Anthropic (bijv. persoonlijke sleutel van Nick)"
+                         help="Odoo probeert de volgende sleutel als Anthropic een sleutel weigert."
+                         groups="base.group_system">
+                    <div>
+                        <div class="text-muted mb8">
+                            Odoo gebruikt de actieve sleutels op volgorde van
+                            prioriteit. Standaard komt de hoofdsleutel eerst.
+                            Weigert Anthropic een sleutel wegens tegoed, facturatie
+                            of toegang, dan probeert Odoo de volgende sleutel.
+                            De geweigerde sleutel wordt 30 minuten overgeslagen.
+                        </div>
+                        <button type="object"
+                                name="action_daadit_claude_fallback_keys"
+                                string="Claude-sleutels beheren"
+                                icon="fa-key"
+                                class="btn-secondary"/>
+                    </div>
+                </setting>
             </xpath>
         </field>
     </record>

@@ -3,3 +3,4 @@ access_daadit_ai_claude_usage_user,daadit_ai_claude.usage user read,model_daadit
 access_daadit_ai_claude_usage_system,daadit_ai_claude.usage system,model_daadit_ai_claude_usage,base.group_system,1,1,1,1
 access_daadit_ai_claude_model_user,daadit.ai.claude.model user read,model_daadit_ai_claude_model,base.group_user,1,0,0,0
 access_daadit_ai_claude_model_system,daadit.ai.claude.model system,model_daadit_ai_claude_model,base.group_system,1,1,1,1
+access_daadit_ai_claude_key_system,daadit.ai.claude.key system,model_daadit_ai_claude_key,base.group_system,1,1,1,1
