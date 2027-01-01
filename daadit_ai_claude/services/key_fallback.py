@@ -30,8 +30,11 @@ _BILLING_RE = re.compile(
 )
 _AUTH_RE = re.compile(
     r"invalid x-api-key|invalid api key|api key.{0,30}"
-    r"(?:disabled|revoked|expired|invalid)|"
-    r"(?:disabled|revoked|expired) api key",
+    r"(?:disabled|revoked|expired|invalid|not.{0,15}scoped|unauthorized|not authorized)|"
+    r"(?:disabled|revoked|expired) api key|"
+    r"(?:api )?key.{0,20}not scoped to (?:a |this |the )?workspace|"
+    r"not scoped to (?:a |this |the )?workspace|"
+    r"workspace.{0,25}(?:not authorized|access denied|disabled|mismatch)",
     re.IGNORECASE,
 )
 
@@ -92,6 +95,8 @@ def fallback_reason(resp):
             return "HTTP 400, onvoldoende tegoed"
         return "HTTP 400, facturatie- of gebruikslimiet"
     if err_type in ("authentication_error", "permission_error") or _AUTH_RE.search(message):
+        if "workspace" in message.lower() or "scoped" in message.lower():
+            return "HTTP 400, sleutel niet gekoppeld aan workspace"
         return "HTTP 400, sleutel ongeldig of uitgeschakeld"
     return None
 

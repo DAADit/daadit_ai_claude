@@ -144,6 +144,11 @@ class TestClaudeKeyFallback(common.TransactionCase):
             (403, "forbidden", "permission_error"),
             (400, CREDIT, "invalid_request_error"),
             (400, "billing problem", "billing_error"),
+            (400, "key not scoped to a workspace", "invalid_request_error"),
+            (400, "API key is not scoped to a workspace", "invalid_request_error"),
+            (400, "workspace access denied", "invalid_request_error"),
+            (400, "invalid api key", "authentication_error"),
+            (400, "permission denied for key", "permission_error"),
         ]
         for status, message, error_type in cases:
             with self.subTest(status=status, message=message):
